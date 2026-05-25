@@ -3,9 +3,9 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "token-budget-py"
+name = "llm-conversation-trim"
 version = "0.1.0"
-description = "Thread-safe shared token + USD budget for concurrent LLM tasks. Raises BudgetExceeded on push past cap. Reserve/commit two-phase API for fan-out workloads. Zero runtime deps."
+description = "Trim a conversation list to fit a token budget while always preserving the system message and most recent messages. Zero runtime deps."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -13,12 +13,12 @@ authors = [{ name = "Mukunda Rao Katta", email = "mukunda.vjcs6@gmail.com" }]
 keywords = [
   "llm",
   "ai",
+  "conversation",
+  "trim",
+  "token",
   "budget",
-  "cost",
-  "concurrency",
-  "fan-out",
   "agents",
-  "rate-limit",
+  "context",
 ]
 classifiers = [
   "Development Status :: 3 - Alpha",
@@ -40,13 +40,12 @@ dependencies = []
 dev = ["pytest>=8.0", "ruff>=0.4"]
 
 [project.urls]
-Homepage = "https://github.com/MukundaKatta/token-budget-py"
-Issues = "https://github.com/MukundaKatta/token-budget-py/issues"
-Source = "https://github.com/MukundaKatta/token-budget-py"
-"Rust sibling" = "https://crates.io/crates/token-budget-pool"
+Homepage = "https://github.com/MukundaKatta/llm-conversation-trim"
+Issues = "https://github.com/MukundaKatta/llm-conversation-trim/issues"
+Source = "https://github.com/MukundaKatta/llm-conversation-trim"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/token_budget"]
+packages = ["src/llm_conversation_trim"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/README.md", "/LICENSE"]
