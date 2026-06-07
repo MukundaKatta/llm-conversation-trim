@@ -1,81 +1,110 @@
-# token-budget-py
+# llm-conversation-trim
 
-[![PyPI](https://img.shields.io/pypi/v/token-budget-py.svg)](https://pypi.org/project/token-budget-py/)
-[![Python](https://img.shields.io/pypi/pyversions/token-budget-py.svg)](https://pypi.org/project/token-budget-py/)
+[![CI](https://github.com/MukundaKatta/llm-conversation-trim/actions/workflows/ci.yml/badge.svg)](https://github.com/MukundaKatta/llm-conversation-trim/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**Thread-safe shared token + USD budget for concurrent LLM tasks.**
+**Trim a conversation list to fit a token budget while always preserving the
+system message and the most recent messages. Zero runtime dependencies.**
 
-Fan-out workloads — agents, parallel summarizers, batch evals — race many
-tasks to consume from one shared budget. This library is a small,
-zero-dependency counter with two axes (tokens, USD) that returns
-`BudgetExceeded` when a record would push past a configured cap.
-
-Sibling to the Rust crate
-[`token-budget-pool`](https://crates.io/crates/token-budget-pool).
+LLM context windows are finite. When a conversation grows past your token
+budget you have to drop messages — but not blindly: the system prompt and the
+latest turns carry the most signal. `ConversationTrimmer` removes the oldest
+non-system, non-recent messages first, stopping as soon as the conversation
+fits. The input list is never mutated.
 
 ## Install
 
 ```bash
-pip install token-budget-py
+pip install llm-conversation-trim
+```
+
+Or from source:
+
+```bash
+pip install git+https://github.com/MukundaKatta/llm-conversation-trim.git
 ```
 
 ## Use
 
 ```python
-from token_budget import BudgetPool, BudgetExceeded
+from llm_conversation_trim import ConversationTrimmer
 
-pool = BudgetPool(token_cap=1_000_000, usd_cap=10.0)
+trimmer = ConversationTrimmer(max_tokens=4096)
 
-try:
-    pool.record(tokens=1200, usd=0.0036)
-except BudgetExceeded as e:
-    # tell this worker to skip
-    print(f"out of budget: {e}")
+messages = [
+    {"role": "system", "content": "You are a helpful assistant."},
+    {"role": "user", "content": "Hello!"},
+    {"role": "assistant", "content": "Hi, how can I help?"},
+    # ... many more turns ...
+    {"role": "user", "content": "What did we decide earlier?"},
+]
+
+result = trimmer.trim(messages)
+
+result.messages          # trimmed conversation, ready to send to the LLM
+result.original_count    # number of messages before trimming
+result.trimmed_count     # number of messages removed
+result.tokens_before     # token total before trimming
+result.tokens_after      # token total after trimming
 ```
 
-Two-phase commit (reserve before the LLM call, commit the actual usage):
+`trim()` returns a `TrimResult`; the conversation you passed in is left
+untouched.
+
+## How it decides what to drop
+
+1. Count the tokens of the whole conversation.
+2. If it already fits the budget, return it unchanged.
+3. Otherwise, remove messages that are **neither** the system message **nor**
+   among the last `keep_last` messages, oldest first.
+4. Stop as soon as the conversation fits — or when nothing else can be removed
+   (the system message and the protected tail are never dropped, even if they
+   alone exceed the budget).
 
 ```python
-with pool.reserve(tokens=2000, usd=0.012) as r:
-    result = call_llm(prompt)
-    r.commit(tokens=result.usage.total_tokens, usd=result.cost_usd)
+# keep_last controls how many recent messages are always preserved (default 2)
+trimmer = ConversationTrimmer(max_tokens=4096, keep_last=4)
 ```
 
-If the `with` block exits without `r.commit()` (e.g. the LLM call raised),
-the reservation is auto-released — no orphaned slots.
+## Custom tokenizers
 
-Either axis is optional:
+By default tokens are estimated with a dependency-free `len(text) // 4`
+heuristic. Pass any `Callable[[str], int]` to use a real tokenizer:
 
 ```python
-only_tokens = BudgetPool(token_cap=500_000)        # USD unbounded
-only_usd    = BudgetPool(usd_cap=5.0)              # tokens unbounded
-unbounded   = BudgetPool()                         # both unbounded (counter only)
+import tiktoken
+
+enc = tiktoken.encoding_for_model("gpt-4o")
+trimmer = ConversationTrimmer(
+    max_tokens=4096,
+    tokenizer=lambda text: len(enc.encode(text)),
+)
 ```
 
-Atomic read of current state:
+## Helpers
 
 ```python
-snap = pool.snapshot()
-snap.tokens_used         # 1200
-snap.usd_remaining       # 9.9964
-snap.tokens_remaining    # 998800 (cap - used - reserved)
+trimmer.token_count(messages)   # total tokens for a message list
+trimmer.fits(messages)          # True if within the token budget
+trimmer.max_tokens              # the configured budget ceiling
+trimmer.keep_last               # how many recent messages are preserved
 ```
 
 ## What it does NOT do
 
-- No async runtime lock-in. Works under `asyncio`, `trio`, threads, sync.
-  The internal lock is a plain `threading.Lock` (held only for the
-  microseconds of a counter update).
-- No HTTP. Doesn't talk to any LLM provider.
-- No cost calculation. Wrap a cost calculator that returns USD per call
-  and feed the result into `record`. (See `claude-cost`, `openai-cost`,
-  `gemini-cost`, `bedrock-cost` on crates.io for Rust cost calculators
-  with the same authorship.)
-- No persistence. Counts live in process. For multi-process / multi-host
-  budgets, wrap a Redis or DB increment instead.
-- No automatic rollover. Call `pool.reset()` from your own cron / time
-  loop if you want a periodic window.
+- No HTTP. It never talks to any LLM provider.
+- No exact tokenization by default. The built-in estimate is a heuristic;
+  supply a real tokenizer for byte-accurate budgets.
+- No summarization. Dropped messages are removed, not condensed.
+
+## Development
+
+```bash
+pip install -e ".[dev]"
+pytest -v
+ruff check .
+```
 
 ## License
 
