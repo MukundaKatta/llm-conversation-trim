@@ -1,6 +1,19 @@
-"""Tests for llm_conversation_trim.ConversationTrimmer."""
+"""Tests for llm_conversation_trim.ConversationTrimmer.
+
+This module is written for pytest. When pytest is not installed (for example a
+plain ``python3 -m unittest discover -s tests`` run), it raises
+``unittest.SkipTest`` at import time so that test discovery does not error out.
+The equivalent stdlib-only coverage lives in ``test_trim_unittest.py``.
+"""
 
 from __future__ import annotations
+
+import importlib.util
+
+if importlib.util.find_spec("pytest") is None:  # pragma: no cover - import guard
+    import unittest
+
+    raise unittest.SkipTest("pytest is not installed; see test_trim_unittest.py")
 
 import pytest
 
