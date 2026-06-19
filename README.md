@@ -91,6 +91,12 @@ trimmer.max_tokens              # the configured budget ceiling
 trimmer.keep_last               # how many recent messages are preserved
 ```
 
+## Typing
+
+The package is [PEP 561](https://peps.python.org/pep-0561/) compliant: it ships
+inline type hints and a `py.typed` marker, so `mypy` and `pyright` pick up the
+types automatically when you depend on it.
+
 ## What it does NOT do
 
 - No HTTP. It never talks to any LLM provider.
@@ -104,6 +110,13 @@ trimmer.keep_last               # how many recent messages are preserved
 pip install -e ".[dev]"
 pytest -v
 ruff check .
+```
+
+The test suite also runs with the standard library alone — no pytest or other
+third-party packages required:
+
+```bash
+python3 -m unittest discover -s tests
 ```
 
 ## License

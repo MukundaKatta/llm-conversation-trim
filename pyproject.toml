@@ -46,6 +46,9 @@ Source = "https://github.com/MukundaKatta/llm-conversation-trim"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_conversation_trim"]
+# Ship the PEP 561 marker so type checkers (mypy, pyright) read the inline
+# type hints for downstream users.
+artifacts = ["src/llm_conversation_trim/py.typed"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/README.md", "/LICENSE"]
